@@ -12,7 +12,20 @@
           "package_name": "com.example.pegasus_mvp"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "600449930391-73685kuqkm2m6065efv4b2nivtptmv42.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.pegasus_mvp",
+            "certificate_hash": "a212dcb9801231c212932dbcc0aa495f7ad83354"
+          }
+        },
+        {
+          "client_id": "600449930391-kakfpoj18ul3eq14npqffi126iq952ia.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyAT1qBA38VnjrfsQl-fGNaVvmxm0qr2N4c"
@@ -20,7 +33,19 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "600449930391-kakfpoj18ul3eq14npqffi126iq952ia.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "600449930391-k48cj9heln8lr0gr1fso689ao5ob7hkv.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.proyectoStartupsTitulo"
+              }
+            }
+          ]
         }
       }
     }
