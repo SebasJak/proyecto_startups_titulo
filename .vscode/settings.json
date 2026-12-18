@@ -1,10 +1,10 @@
 {
     "java.configuration.updateBuildConfiguration": "disabled",
-    "java.jdt.ls.java.home": "C:\\Program Files\\Android\\Android Studio\\jbr",
-    "java.import.gradle.java.home": "C:\\Program Files\\Android\\Android Studio\\jbr",
-    "kotlin.java.home": "C:\\Program Files\\Android\\Android Studio\\jbr",
-    "java.home": "C:\\Program Files\\Android\\Android Studio\\jbr",
+    "java.jdt.ls.java.home": "D:\\ProgramFiles\\Java\\jdk-17.0.1",
+    "java.import.gradle.java.home": "D:\\ProgramFiles\\Java\\jdk-17.0.1",
+    "kotlin.java.home": "D:\\ProgramFiles\\Java\\jdk-17.0.1",
+    "java.home": "D:\\ProgramFiles\\Java\\jdk-17.0.1",
     "dart.env": {
-        "JAVA_HOME": "C:\\Program Files\\Android\\Android Studio\\jbr"
+        "JAVA_HOME": "D:\\ProgramFiles\\Java\\jdk-17.0.1"
     }
 }

@@ -6,6 +6,7 @@ import 'firebase_options.dart';
 import 'providers/theme_provider.dart';
 import 'screens/main_screen.dart';
 import 'screens/new_startup_screen.dart';
+import 'screens/splash_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -14,8 +15,12 @@ void main() async {
 }
 
 final _router = GoRouter(
-  initialLocation: '/',
+  initialLocation: '/splash',
   routes: [
+    GoRoute(
+      path: '/splash',
+      builder: (context, state) => const SplashScreen(),
+    ),
     GoRoute(path: '/', builder: (context, state) => const MainScreen()),
     GoRoute(
       path: '/new_startup',

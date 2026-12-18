@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:url_launcher/url_launcher.dart';
+import '../models/startup_project.dart';
 import '../providers/favorites_provider.dart';
 import '../providers/firebase_provider.dart';
 import '../providers/likes_provider.dart';
-import '../models/startup_project.dart';
+import '../utils/project_actions.dart';
 
 class InteractionBelt extends ConsumerStatefulWidget {
   final StartupProject project;
@@ -17,46 +17,13 @@ class InteractionBelt extends ConsumerStatefulWidget {
 }
 
 class _InteractionBeltState extends ConsumerState<InteractionBelt> {
-
-
-  Future<void> _launchWhatsApp(BuildContext context) async {
-    final url = Uri.parse("whatsapp://send?phone=${widget.project.ownerPhoneNumber}&text=Hola, estoy interesado en invertir en tu MVP: ${widget.project.name}");
-    if (await canLaunchUrl(url)) {
-      await launchUrl(url);
-    } else {
-      if (context.mounted) {
-         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No se pudo abrir WhatsApp')));
-      }
-    }
-  }
-
-  Future<void> _launchDeck(BuildContext context) async {
-    final url = Uri.parse(widget.project.deckUrl);
-    if (await canLaunchUrl(url)) {
-      await launchUrl(url, mode: LaunchMode.externalApplication);
-    } else {
-      if (context.mounted) {
-         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No se pudo abrir el Deck PDF')));
-      }
-    }
-  }
-
-  Future<void> _launchSurvey(BuildContext context) async {
-    if (widget.project.surveyUrl == null || widget.project.surveyUrl!.isEmpty) return;
-    final url = Uri.parse(widget.project.surveyUrl!);
-    if (await canLaunchUrl(url)) {
-      await launchUrl(url, mode: LaunchMode.externalApplication);
-    } else {
-      if (context.mounted) {
-         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No se pudo abrir la encuesta')));
-      }
-    }
-  }
-
   void _onGuardarTap(BuildContext context) {
     ref.read(favoritesProvider.notifier).toggleFavorite(widget.project.id);
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Favoritos actualizados'), duration: Duration(milliseconds: 500)),
+      const SnackBar(
+        content: Text('Favoritos actualizados'),
+        duration: Duration(milliseconds: 500),
+      ),
     );
   }
 
@@ -77,39 +44,88 @@ class _InteractionBeltState extends ConsumerState<InteractionBelt> {
   Widget build(BuildContext context) {
     final favorites = ref.watch(favoritesProvider);
     final isFavorite = favorites.contains(widget.project.id);
-    
+
     final likes = ref.watch(likesProvider);
     final isLiked = likes.contains(widget.project.id);
-    
-    final likeLabel = 'Buena idea';
 
     return Column(
       mainAxisAlignment: MainAxisAlignment.end,
       children: [
-        if (widget.project.surveyUrl != null && widget.project.surveyUrl!.trim().isNotEmpty)
-          _buildIcon(Icons.assignment, 'Encuesta', () => _launchSurvey(context)),
-        _buildIcon(isFavorite ? Icons.bookmark : Icons.bookmark_border, 'Guardar', () => _onGuardarTap(context)),
-        _buildIcon(isLiked ? Icons.lightbulb : Icons.lightbulb_outline, likeLabel, _onLikeTap),
+        if (widget.project.surveyUrl != null &&
+            widget.project.surveyUrl!.trim().isNotEmpty)
+          _buildIcon(
+            Icons.assignment,
+            'Encuesta',
+            () => launchProjectSurvey(context, widget.project.surveyUrl),
+          ),
+        _buildIcon(
+          isFavorite ? Icons.bookmark : Icons.bookmark_border,
+          'Guardar',
+          () => _onGuardarTap(context),
+        ),
+        _buildIcon(
+          isLiked ? Icons.lightbulb : Icons.lightbulb_outline,
+          'Buena idea',
+          _onLikeTap,
+        ),
         _buildIcon(Icons.share, 'Recomendar', () {
-           Share.share('¡Mira esta increíble idea de startup: ${widget.project.name}! \n\n${widget.project.description}');
+          SharePlus.instance.share(
+            ShareParams(
+              text:
+                  '¡Mira esta increíble idea de startup: ${widget.project.name}! \n\n${widget.project.description}',
+            ),
+          );
         }),
-        _buildIcon(Icons.co_present, 'Ver Deck', () => _launchDeck(context)),
-        _buildIcon(Icons.attach_money, 'Avalar', () => _launchWhatsApp(context)),
-        const SizedBox(height: 20),
+        _buildIcon(
+          Icons.picture_as_pdf_outlined,
+          'Ver Deck',
+          () => launchProjectDeck(context, widget.project.deckUrl),
+        ),
+        _buildIcon(
+          Icons.local_activity_outlined,
+          'Adquirir\nTickets',
+          () => launchProjectTicketsWhatsApp(
+            context,
+            widget.project.ownerPhoneNumber,
+            widget.project.name,
+          ),
+        ),
+        const SizedBox(height: 16),
       ],
     );
   }
 
   Widget _buildIcon(IconData icon, String label, VoidCallback onTap) {
+    const textShadow = Shadow(
+      color: Colors.black54,
+      blurRadius: 6,
+      offset: Offset(0, 1),
+    );
+
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8.0),
+      padding: const EdgeInsets.symmetric(vertical: 6.0),
       child: Column(
         children: [
           IconButton(
-            icon: Icon(icon, size: 36, color: Colors.white),
+            icon: Icon(
+              icon,
+              size: 34,
+              color: Colors.white,
+              shadows: const [textShadow],
+            ),
             onPressed: onTap,
           ),
-          Text(label, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
+          Text(
+            label,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 12,
+              fontWeight: FontWeight.bold,
+              height: 1.15,
+              shadows: [textShadow],
+            ),
+          ),
         ],
       ),
     );

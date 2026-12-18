@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 import '../models/startup_project.dart';
+import 'avi_assistant_sheet.dart';
 import 'interaction_belt.dart';
 
 class VideoPost extends StatefulWidget {
@@ -76,7 +77,7 @@ class _VideoPostState extends State<VideoPost> {
               child: Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: Colors.black.withOpacity(0.55),
+                  color: Colors.black.withValues(alpha: 0.55),
                   shape: BoxShape.circle,
                 ),
                 child: Icon(
@@ -96,9 +97,9 @@ class _VideoPostState extends State<VideoPost> {
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
                     colors: [
-                      Colors.black.withOpacity(0.7),
+                      Colors.black.withValues(alpha: 0.7),
                       Colors.transparent,
-                      Colors.black.withOpacity(0.4),
+                      Colors.black.withValues(alpha: 0.4),
                     ],
                     begin: Alignment.bottomCenter,
                     end: Alignment.topCenter,
@@ -134,6 +135,15 @@ class _VideoPostState extends State<VideoPost> {
                   overflow: TextOverflow.ellipsis,
                 ),
               ],
+            ),
+          ),
+
+          // AVI Assistant badge (top right)
+          Positioned(
+            top: 12,
+            right: 16,
+            child: SafeArea(
+              child: AviFloatingButton(project: widget.project),
             ),
           ),
 

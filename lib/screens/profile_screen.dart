@@ -1,9 +1,11 @@
 import 'dart:io';
-import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../providers/auth_provider.dart';
 import '../providers/firebase_provider.dart';
@@ -17,6 +19,8 @@ class ProfileScreen extends ConsumerStatefulWidget {
 }
 
 class _ProfileScreenState extends ConsumerState<ProfileScreen> {
+  static const _prefsDocIdKey = 'simple_user_doc_id';
+
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _whatsappController = TextEditingController();
   final TextEditingController _emailController = TextEditingController();
@@ -24,20 +28,57 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
   bool _isUploading = false;
   bool _isGoogleSigningIn = false;
+  bool _hasExistingProfile = false;
+  String? _profileDocId;
+  String? _savedProfilePicUrl;
   PlatformFile? _pickedFile;
 
   @override
   void initState() {
     super.initState();
-    // Pre-populate with current auth user if available
+    _loadInitialProfile();
+  }
+
+  Future<void> _loadInitialProfile() async {
     final currentUser = ref.read(authNotifierProvider);
     if (currentUser != null) {
-      if (currentUser.displayName != null) {
+      if (currentUser.displayName != null && _nameController.text.isEmpty) {
         _nameController.text = currentUser.displayName!;
       }
-      if (currentUser.email != null) {
+      if (currentUser.email != null && _emailController.text.isEmpty) {
         _emailController.text = currentUser.email!;
       }
+    }
+
+    final prefs = await SharedPreferences.getInstance();
+    final targetDocId = currentUser?.uid ?? prefs.getString(_prefsDocIdKey);
+    if (targetDocId == null || targetDocId.isEmpty) return;
+
+    _profileDocId = targetDocId;
+    try {
+      final data = await fetchSimpleUserById(targetDocId);
+      if (!mounted || data == null) return;
+
+      setState(() {
+        _hasExistingProfile = true;
+        if ((data['name'] as String?)?.isNotEmpty == true) {
+          _nameController.text = data['name'] as String;
+        }
+        if ((data['phoneNumber'] as String?)?.isNotEmpty == true) {
+          _whatsappController.text = data['phoneNumber'] as String;
+        }
+        if ((data['email'] as String?)?.isNotEmpty == true) {
+          _emailController.text = data['email'] as String;
+        }
+        if ((data['dni'] as String?)?.isNotEmpty == true) {
+          _dniController.text = data['dni'] as String;
+        }
+        if ((data['profilePicUrl'] as String?)?.isNotEmpty == true) {
+          _savedProfilePicUrl = data['profilePicUrl'] as String;
+        }
+      });
+    } catch (e) {
+      debugPrint('Could not load saved profile: $e');
     }
   }
 
@@ -114,6 +155,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         if (_emailController.text.isEmpty && user.email != null) {
           _emailController.text = user.email!;
         }
+        await _loadInitialProfile();
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
@@ -148,7 +190,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     }
   }
 
-  Future<void> _submitData() async {
+  Future<void> _submitData(User? currentUser) async {
     final name = _nameController.text.trim();
     final whatsapp = _whatsappController.text.trim();
     final email = _emailController.text.trim();
@@ -172,11 +214,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       return;
     }
 
+    final isUpdating = currentUser != null || _hasExistingProfile;
+
     setState(() {
       _isUploading = true;
     });
 
-    String? profilePicUrl;
+    String? profilePicUrl = _savedProfilePicUrl;
 
     // 1. Attempt Image Upload to Firebase Storage with a Graceful Fallback
     if (_pickedFile != null && _pickedFile!.path != null) {
@@ -203,36 +247,42 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           );
         }
       }
-    } else {
-      // If no file picked, use Google photoURL if signed in
-      final currentUser = ref.read(authNotifierProvider);
-      if (currentUser?.photoURL != null) {
-        profilePicUrl = currentUser!.photoURL;
-      }
+    } else if (profilePicUrl == null && currentUser?.photoURL != null) {
+      profilePicUrl = currentUser!.photoURL;
     }
 
-    // 2. Submit data to Firestore
+    // 2. Submit or update data in Firestore
     try {
-      await submitSimpleUserToFirebase({
+      final targetDocId = currentUser?.uid ?? _profileDocId;
+      final savedDocId = await upsertSimpleUserInFirebase(targetDocId, {
         "name": name,
         "phoneNumber": whatsapp,
         "email": email,
         "dni": dni,
         "profilePicUrl": profilePicUrl,
-        "createdAt": FieldValue.serverTimestamp(),
+        if (!isUpdating) "createdAt": FieldValue.serverTimestamp(),
+        "updatedAt": FieldValue.serverTimestamp(),
       });
 
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_prefsDocIdKey, savedDocId);
+
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('¡Cuenta creada exitosamente!')),
-        );
-        _nameController.clear();
-        _whatsappController.clear();
-        _emailController.clear();
-        _dniController.clear();
         setState(() {
+          _profileDocId = savedDocId;
+          _hasExistingProfile = true;
+          _savedProfilePicUrl = profilePicUrl;
           _pickedFile = null;
         });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              isUpdating
+                  ? '¡Datos actualizados exitosamente!'
+                  : '¡Cuenta creada exitosamente!',
+            ),
+          ),
+        );
         ref.invalidate(apiSimpleUsersProvider);
       }
     } catch (e) {
@@ -290,10 +340,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final currentUser = ref.watch(authNotifierProvider);
+    final isAccountCreated = currentUser != null || _hasExistingProfile;
 
     ImageProvider? avatarImage;
     if (_pickedFile != null && _pickedFile!.path != null) {
       avatarImage = FileImage(File(_pickedFile!.path!));
+    } else if (_savedProfilePicUrl != null) {
+      avatarImage = NetworkImage(_savedProfilePicUrl!);
     } else if (currentUser?.photoURL != null) {
       avatarImage = NetworkImage(currentUser!.photoURL!);
     }
@@ -355,7 +408,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             const SizedBox(height: 16),
             Center(
               child: Text(
-                'Registro de Usuario',
+                isAccountCreated ? 'Datos de Usuario' : 'Registro de Usuario',
                 style: TextStyle(
                   fontSize: 20,
                   fontWeight: FontWeight.bold,
@@ -398,11 +451,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             ),
             const SizedBox(height: 32),
 
-            // Botón Crear cuenta
+            // Botón Crear cuenta / Actualizar datos
             _isUploading
                 ? const Center(child: CircularProgressIndicator())
                 : ElevatedButton(
-                    onPressed: _submitData,
+                    onPressed: () => _submitData(currentUser),
                     style: ElevatedButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 16),
                       backgroundColor: Colors.deepPurple,
@@ -411,9 +464,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         borderRadius: BorderRadius.circular(12),
                       ),
                     ),
-                    child: const Text(
-                      'Crear cuenta',
-                      style: TextStyle(
+                    child: Text(
+                      isAccountCreated ? 'Actualizar datos' : 'Crear cuenta',
+                      style: const TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.bold,
                       ),
@@ -465,7 +518,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   color: isDark ? Colors.grey[900] : Colors.grey[100],
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
-                    color: Colors.green.withOpacity(0.5),
+                    color: Colors.green.withValues(alpha: 0.5),
                     width: 1.5,
                   ),
                 ),

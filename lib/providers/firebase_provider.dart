@@ -71,3 +71,25 @@ Future<void> submitSimpleUserToFirebase(
       .collection('simple_users')
       .add(simpleUserData);
 }
+
+// Create or update a simple user document and return its document ID
+Future<String> upsertSimpleUserInFirebase(
+  String? docId,
+  Map<String, dynamic> simpleUserData,
+) async {
+  final collection = FirebaseFirestore.instance.collection('simple_users');
+  if (docId != null && docId.isNotEmpty) {
+    await collection.doc(docId).set(simpleUserData, SetOptions(merge: true));
+    return docId;
+  }
+  final docRef = await collection.add(simpleUserData);
+  return docRef.id;
+}
+
+Future<Map<String, dynamic>?> fetchSimpleUserById(String docId) async {
+  final doc = await FirebaseFirestore.instance
+      .collection('simple_users')
+      .doc(docId)
+      .get();
+  return doc.data();
+}
