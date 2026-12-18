@@ -9,23 +9,14 @@ import 'screens/new_startup_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp(
-    options: DefaultFirebaseOptions.currentPlatform,
-  );
-  runApp(
-    const ProviderScope(
-      child: PegasusApp(),
-    ),
-  );
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  runApp(const ProviderScope(child: PegasusApp()));
 }
 
 final _router = GoRouter(
   initialLocation: '/',
   routes: [
-    GoRoute(
-      path: '/',
-      builder: (context, state) => const MainScreen(),
-    ),
+    GoRoute(path: '/', builder: (context, state) => const MainScreen()),
     GoRoute(
       path: '/new_startup',
       builder: (context, state) => const NewStartupScreen(),
@@ -41,7 +32,7 @@ class PegasusApp extends ConsumerWidget {
     final themeMode = ref.watch(themeProvider);
 
     return MaterialApp.router(
-      title: 'Pegasus',
+      title: 'Avalo',
       debugShowCheckedModeBanner: false,
       themeMode: themeMode,
       theme: ThemeData.light().copyWith(

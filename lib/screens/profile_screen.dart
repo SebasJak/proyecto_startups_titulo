@@ -5,6 +5,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../providers/auth_provider.dart';
 import '../providers/firebase_provider.dart';
 import '../providers/theme_provider.dart';
 
@@ -16,19 +17,35 @@ class ProfileScreen extends ConsumerStatefulWidget {
 }
 
 class _ProfileScreenState extends ConsumerState<ProfileScreen> {
-  final TextEditingController _emailController = TextEditingController();
-  final TextEditingController _whatsappController = TextEditingController();
   final TextEditingController _nameController = TextEditingController();
+  final TextEditingController _whatsappController = TextEditingController();
+  final TextEditingController _emailController = TextEditingController();
   final TextEditingController _dniController = TextEditingController();
 
   bool _isUploading = false;
+  bool _isGoogleSigningIn = false;
   PlatformFile? _pickedFile;
 
   @override
+  void initState() {
+    super.initState();
+    // Pre-populate with current auth user if available
+    final currentUser = ref.read(authNotifierProvider);
+    if (currentUser != null) {
+      if (currentUser.displayName != null) {
+        _nameController.text = currentUser.displayName!;
+      }
+      if (currentUser.email != null) {
+        _emailController.text = currentUser.email!;
+      }
+    }
+  }
+
+  @override
   void dispose() {
-    _emailController.dispose();
-    _whatsappController.dispose();
     _nameController.dispose();
+    _whatsappController.dispose();
+    _emailController.dispose();
     _dniController.dispose();
     super.dispose();
   }
@@ -53,10 +70,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
   Future<void> _contactSupport() async {
     final whatsappUrl = Uri.parse(
-      "whatsapp://send?phone=+51904275799&text=Hola,%20necesito%20soporte%20con%20la%20app%20Pegasus",
+      "whatsapp://send?phone=+51904275799&text=Hola,%20necesito%20soporte%20con%20la%20app%20Avalo",
     );
     final fallbackUrl = Uri.parse(
-      "https://wa.me/51904275799?text=Hola,%20necesito%20soporte%20con%20la%20app%20Pegasus",
+      "https://wa.me/51904275799?text=Hola,%20necesito%20soporte%20con%20la%20app%20Avalo",
     );
 
     try {
@@ -82,13 +99,62 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     }
   }
 
+  Future<void> _handleGoogleSignIn() async {
+    setState(() {
+      _isGoogleSigningIn = true;
+    });
+
+    try {
+      final user =
+          await ref.read(authNotifierProvider.notifier).signInWithGoogle();
+      if (user != null) {
+        if (_nameController.text.isEmpty && user.displayName != null) {
+          _nameController.text = user.displayName!;
+        }
+        if (_emailController.text.isEmpty && user.email != null) {
+          _emailController.text = user.email!;
+        }
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                '¡Conectado exitosamente con Google como ${user.displayName ?? user.email}!',
+              ),
+            ),
+          );
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error al iniciar sesión con Google: $e')),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isGoogleSigningIn = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _handleGoogleSignOut() async {
+    await ref.read(authNotifierProvider.notifier).signOut();
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Sesión de Google cerrada')),
+      );
+    }
+  }
+
   Future<void> _submitData() async {
-    final email = _emailController.text.trim();
-    final whatsapp = _whatsappController.text.trim();
     final name = _nameController.text.trim();
+    final whatsapp = _whatsappController.text.trim();
+    final email = _emailController.text.trim();
     final dni = _dniController.text.trim();
 
-    if (email.isEmpty || whatsapp.isEmpty || name.isEmpty || dni.isEmpty) {
+    if (name.isEmpty || whatsapp.isEmpty || email.isEmpty || dni.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Por favor, completa todos los campos requeridos.'),
@@ -126,7 +192,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         profilePicUrl = await uploadTask.ref.getDownloadURL();
       } catch (storageError) {
         debugPrint('Firebase Storage upload failed: $storageError');
-        // Graceful fallback - display a snackbar but let account creation proceed
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
@@ -138,14 +203,20 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           );
         }
       }
+    } else {
+      // If no file picked, use Google photoURL if signed in
+      final currentUser = ref.read(authNotifierProvider);
+      if (currentUser?.photoURL != null) {
+        profilePicUrl = currentUser!.photoURL;
+      }
     }
 
     // 2. Submit data to Firestore
     try {
       await submitSimpleUserToFirebase({
         "name": name,
-        "email": email,
         "phoneNumber": whatsapp,
+        "email": email,
         "dni": dni,
         "profilePicUrl": profilePicUrl,
         "createdAt": FieldValue.serverTimestamp(),
@@ -155,9 +226,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('¡Cuenta creada exitosamente!')),
         );
-        _emailController.clear();
-        _whatsappController.clear();
         _nameController.clear();
+        _whatsappController.clear();
+        _emailController.clear();
         _dniController.clear();
         setState(() {
           _pickedFile = null;
@@ -209,7 +280,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           borderRadius: BorderRadius.circular(8),
           borderSide: BorderSide.none,
         ),
-        counterText: "", // Keep layout clean and distraction-free
+        counterText: "",
       ),
     );
   }
@@ -217,6 +288,15 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final currentUser = ref.watch(authNotifierProvider);
+
+    ImageProvider? avatarImage;
+    if (_pickedFile != null && _pickedFile!.path != null) {
+      avatarImage = FileImage(File(_pickedFile!.path!));
+    } else if (currentUser?.photoURL != null) {
+      avatarImage = NetworkImage(currentUser!.photoURL!);
+    }
 
     return Scaffold(
       appBar: AppBar(
@@ -243,11 +323,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     CircleAvatar(
                       radius: 45,
                       backgroundColor: Colors.deepPurple,
-                      backgroundImage:
-                          _pickedFile != null && _pickedFile!.path != null
-                          ? FileImage(File(_pickedFile!.path!))
-                          : null,
-                      child: _pickedFile == null
+                      backgroundImage: avatarImage,
+                      child: avatarImage == null
                           ? const Icon(
                               Icons.person,
                               size: 45,
@@ -287,24 +364,32 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               ),
             ),
             const SizedBox(height: 24),
-            _buildTextField(
-              'Correo de contacto',
-              controller: _emailController,
-              keyboardType: TextInputType.emailAddress,
-            ),
-            const SizedBox(height: 16),
-            _buildTextField(
-              'Número de contacto',
-              controller: _whatsappController,
-              keyboardType: TextInputType.phone,
-            ),
-            const SizedBox(height: 16),
+
+            // 1. Nombre Completo
             _buildTextField(
               'Nombre Completo',
               controller: _nameController,
               keyboardType: TextInputType.name,
             ),
             const SizedBox(height: 16),
+
+            // 2. Número de contacto / WhatsApp
+            _buildTextField(
+              'Número de contacto',
+              controller: _whatsappController,
+              keyboardType: TextInputType.phone,
+            ),
+            const SizedBox(height: 16),
+
+            // 3. Correo de contacto
+            _buildTextField(
+              'Correo de contacto',
+              controller: _emailController,
+              keyboardType: TextInputType.emailAddress,
+            ),
+            const SizedBox(height: 16),
+
+            // 4. DNI (Perú - 8 dígitos)
             _buildTextField(
               'DNI (Perú - 8 dígitos)',
               controller: _dniController,
@@ -312,6 +397,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               maxLength: 8,
             ),
             const SizedBox(height: 32),
+
+            // Botón Crear cuenta
             _isUploading
                 ? const Center(child: CircularProgressIndicator())
                 : ElevatedButton(
@@ -333,6 +420,104 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     ),
                   ),
             const SizedBox(height: 16),
+
+            // Google Auth Button (antes del botón de Soporte y Contacto)
+            if (_isGoogleSigningIn)
+              const Center(
+                child: Padding(
+                  padding: EdgeInsets.symmetric(vertical: 12.0),
+                  child: CircularProgressIndicator(color: Colors.redAccent),
+                ),
+              )
+            else if (currentUser == null)
+              OutlinedButton.icon(
+                onPressed: _handleGoogleSignIn,
+                icon: Image.network(
+                  'https://developers.google.com/identity/images/g-logo.png',
+                  height: 22,
+                  width: 22,
+                  errorBuilder: (context, error, stackTrace) =>
+                      const Icon(Icons.account_circle, color: Colors.redAccent),
+                ),
+                label: const Text(
+                  'Continuar con Google',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: isDark ? Colors.white : Colors.black87,
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  side: BorderSide(
+                    color: isDark ? Colors.white24 : Colors.grey.shade400,
+                    width: 1.5,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              )
+            else
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: isDark ? Colors.grey[900] : Colors.grey[100],
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: Colors.green.withOpacity(0.5),
+                    width: 1.5,
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Image.network(
+                      'https://developers.google.com/identity/images/g-logo.png',
+                      height: 24,
+                      width: 24,
+                      errorBuilder: (context, error, stackTrace) =>
+                          const Icon(Icons.check_circle, color: Colors.green),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            currentUser.displayName ?? 'Usuario Google',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 14,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          Text(
+                            currentUser.email ?? '',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: isDark ? Colors.white60 : Colors.black54,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: _handleGoogleSignOut,
+                      style: TextButton.styleFrom(
+                        foregroundColor: Colors.redAccent,
+                      ),
+                      child: const Text('Salir'),
+                    ),
+                  ],
+                ),
+              ),
+
+            const SizedBox(height: 16),
+
+            // Botón Soporte y Contacto (Ayuda y Soporte)
             OutlinedButton.icon(
               onPressed: _contactSupport,
               icon: Icon(Icons.support_agent, color: theme.primaryColor),
